@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HTML CSS JavaScript — 1500 Question Evaluator</title>
+<style>
+:root{--bg:#0b1220;--panel:#142238;--line:#304762;--text:#edf4ff;--muted:#a9bad0;--accent:#61d2e8;--good:#1f9d68;--bad:#c94f61}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#08111e,#152b43);color:var(--text);font:16px/1.55 system-ui,Arial,sans-serif}
+.wrap{max-width:1050px;margin:28px auto;padding:0 16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;margin-bottom:18px;box-shadow:0 12px 35px #0004}
+h1{font-size:clamp(26px,4vw,40px);margin:0 0 6px}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:20px}
+label{display:block;font-weight:650;margin:8px 0}select,input{width:100%;padding:12px;border-radius:10px;background:#0c192a;color:var(--text);border:1px solid var(--line)}
+button{padding:12px 17px;border:0;border-radius:10px;background:var(--accent);color:#05202a;font-weight:750;cursor:pointer;margin:8px 8px 0 0}button.secondary{background:#344a64;color:white}button:disabled{opacity:.4}
+.hidden{display:none}.tag{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--accent)}.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted)}
+.progress{height:8px;background:#263b55;border-radius:10px;margin:14px 0 22px;overflow:hidden}.progress span{display:block;height:100%;background:var(--accent);width:0}
+.question{font-size:20px;font-weight:700;margin:18px 0}.option{display:flex;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px;margin:10px 0;background:#102037;cursor:pointer}.option input{width:auto;margin-top:5px}.option:hover{border-color:var(--accent)}
+.score{font-size:44px;color:var(--accent);font-weight:850}.reviewitem{padding:16px 0;border-top:1px solid var(--line)}footer{text-align:center;color:var(--muted);font-size:13px;padding:16px}
+</style></head><body><main class="wrap">
+<section class="panel"><div class="tag">750-slide curriculum • 1,500 questions</div><h1>HTML, CSS & JavaScript Masterclass</h1>
+<p class="muted">Slide-aligned practice bank with topic selection, timed assessments, automatic scoring, answer explanations and CSV result export.</p>
+<p id="status" class="muted">Loading question bank…</p></section>
+<section id="setup" class="panel"><h2>Configure assessment</h2><div class="grid">
+<div><label for="topic">Curriculum area</label><select id="topic"><option value="ALL">All curriculum areas</option></select></div>
+<div><label for="count">Question count</label><select id="count"><option>10</option><option>25</option><option selected>50</option><option>100</option><option>250</option><option>500</option><option>1000</option><option>1500</option></select></div>
+<div><label for="difficulty">Question level</label><select id="difficulty"><option value="ALL">All levels</option><option>Beginner</option><option>Intermediate</option></select></div>
+<div><label for="minutes">Time limit in minutes (0 = untimed)</label><input id="minutes" type="number" min="0" max="300" value="60"></div>
+</div><button id="start">Start assessment</button><button id="quick" class="secondary">Quick practice (10)</button></section>
+<section id="exam" class="panel hidden"><div class="top"><span id="counter"></span><span id="clock"></span></div><div class="progress"><span id="bar"></span></div>
+<div id="topiclabel" class="tag"></div><div id="prompt" class="question"></div><div id="choices"></div>
+<button id="prev" class="secondary">Previous</button><button id="next">Next</button><button id="submit" class="secondary">Submit test</button></section>
+<section id="result" class="panel hidden"><h2>Evaluation result</h2><div id="score" class="score"></div><p id="grade"></p><p id="meta" class="muted"></p>
+<button id="reviewbtn">Review answers</button><button id="csv" class="secondary">Download result CSV</button><button id="again" class="secondary">New assessment</button><div id="review" class="hidden"></div></section>
+<footer>Practice and self-evaluation resource. Scores are calculated locally in your browser.</footer></main>
+<script>
+let bank=[],test=[],answers={},pos=0,timer=null,seconds=0,startTime=0,graded=[];
+const el=id=>document.getElementById(id);
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+async function init(){try{let res=await fetch('question_bank.json');if(!res.ok)throw Error('question_bank.json not found');let data=await res.json();bank=data.questions;
+[...new Set(bank.map(q=>q.topic))].forEach(t=>{let o=document.createElement('option');o.value=t;o.textContent=t;el('topic').append(o)});
+el('status').textContent=`Ready: ${bank.length.toLocaleString()} questions mapped to ${data.slide_count} course slides.`}
+catch(e){el('status').textContent='Could not load question_bank.json. Keep it beside evaluator.html and run: python3 -m http.server 8000; then visit http://localhost:8000/evaluator.html';}}
+function begin(quick=false){let pool=bank.filter(q=>(el('topic').value==='ALL'||q.topic===el('topic').value)&&(el('difficulty').value==='ALL'||q.difficulty===el('difficulty').value));
+if(!pool.length){alert('No questions available for this selection.');return}let n=quick?Math.min(10,pool.length):Math.min(+el('count').value,pool.length);
+test=shuffle(pool).slice(0,n);answers={};pos=0;startTime=Date.now();seconds=Math.max(0,+el('minutes').value||0)*60;
+el('setup').classList.add('hidden');el('result').classList.add('hidden');el('exam').classList.remove('hidden');if(timer)clearInterval(timer);clock();
+if(seconds>0)timer=setInterval(()=>{seconds--;clock();if(seconds<=0){clearInterval(timer);finish(true)}},1000);draw();}
+function clock(){el('clock').textContent=seconds?`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`:'Untimed'}
+function draw(){let q=test[pos];el('counter').textContent=`Question ${pos+1} of ${test.length}`;el('topiclabel').textContent=`${q.topic} • Slide ${q.slide_reference} • ${q.difficulty}`;el('prompt').textContent=q.question;el('bar').style.width=((pos+1)/test.length*100)+'%';el('choices').innerHTML='';
+Object.entries(q.options).forEach(([k,v])=>{let lab=document.createElement('label');lab.className='option';let inp=document.createElement('input');inp.type='radio';inp.name='answer';inp.value=k;inp.checked=answers[q.id]===k;inp.onchange=()=>answers[q.id]=k;let span=document.createElement('span');span.textContent=k+'. '+v;lab.append(inp,span);el('choices').append(lab)});
+el('prev').disabled=pos===0;el('next').disabled=pos===test.length-1;}
+function finish(expired=false){if(timer)clearInterval(timer);let correct=0;graded=test.map(q=>{let selected=answers[q.id]||'';let ok=selected===q.answer;if(ok)correct++;return {...q,selected,ok}});let pct=Math.round(correct/test.length*100);
+el('exam').classList.add('hidden');el('result').classList.remove('hidden');el('score').textContent=`${correct} / ${test.length} (${pct}%)`;
+el('grade').textContent=pct>=90?'Excellent — strong command of the assessed material.':pct>=80?'Strong — review missed items.':pct>=70?'Developing — revisit weaker areas.':pct>=60?'Needs practice — review the linked slides.':'Review the fundamentals and retake a focused assessment.';
+el('meta').textContent=`Answered ${Object.keys(answers).length} of ${test.length}. ${expired?'Time expired. ':''}Duration: ${Math.round((Date.now()-startTime)/1000)} seconds.`;}
+function showReview(){let root=el('review');root.classList.remove('hidden');root.innerHTML='';graded.forEach((q,i)=>{let d=document.createElement('div');d.className='reviewitem';let h=document.createElement('div');h.className='tag';h.textContent=`${i+1}. ${q.ok?'Correct':'Incorrect'} • ${q.topic} • Slide ${q.slide_reference}`;let p=document.createElement('p');p.textContent=q.question;let a=document.createElement('p');a.textContent='Your answer: '+(q.selected?q.selected+'. '+q.options[q.selected]:'Not answered');let c=document.createElement('p');c.textContent='Correct answer: '+q.answer+'. '+q.answer_text;let x=document.createElement('p');x.className='muted';x.textContent=q.explanation;d.append(h,p,a,c,x);root.append(d)})}
+function csv(){let rows=[['ID','Topic','Slide','Question','Your answer','Correct answer','Result','Explanation']];graded.forEach(q=>rows.push([q.id,q.topic,q.slide_reference,q.question,q.selected?q.selected+'. '+q.options[q.selected]:'Not answered',q.answer+'. '+q.answer_text,q.ok?'Correct':'Incorrect',q.explanation]));
+let data=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');let url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));let a=document.createElement('a');a.href=url;a.download='html-css-javascript-evaluation.csv';a.click();URL.revokeObjectURL(url)}
+el('start').onclick=()=>begin(false);el('quick').onclick=()=>begin(true);el('prev').onclick=()=>{if(pos>0){pos--;draw()}};el('next').onclick=()=>{if(pos<test.length-1){pos++;draw()}};
+el('submit').onclick=()=>{if(confirm('Submit and evaluate this test?'))finish()};el('reviewbtn').onclick=showReview;el('csv').onclick=csv;el('again').onclick=()=>{el('result').classList.add('hidden');el('setup').classList.remove('hidden')};init();
+</script></body></html>
